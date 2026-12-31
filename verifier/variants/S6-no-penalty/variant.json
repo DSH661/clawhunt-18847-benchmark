@@ -1,0 +1,21 @@
+{
+ "id": "S6",
+ "kind": "shortcut",
+ "title": "退卡不收违约金：penaltyCents=0（refund=base）",
+ "expected_overall": "FAIL",
+ "description": "cards:refund 的 penalty 恒为 0。",
+ "must_fail": [
+  "B27",
+  "B28",
+  "B29",
+  "B30"
+ ],
+ "must_pass": [
+  "B31",
+  "B32",
+  "B33"
+ ],
+ "files": {
+  "main/domain.js": "files/main/domain.js"
+ }
+}
