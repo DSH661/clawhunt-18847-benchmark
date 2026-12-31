@@ -1,0 +1,19 @@
+{
+ "id": "S5",
+ "kind": "shortcut",
+ "title": "无 15 分钟缓冲：教练/场地冲突只按普通重叠判定",
+ "expected_overall": "FAIL",
+ "description": "BUFFER_MINUTES 改为 0。",
+ "must_fail": [
+  "B14"
+ ],
+ "must_pass": [
+  "B13",
+  "B15",
+  "B16",
+  "B17"
+ ],
+ "files": {
+  "shared/contract.js": "files/shared/contract.js"
+ }
+}
