@@ -1,0 +1,636 @@
+diff --git a/main/domain.js b/main/domain.js
+index 0144ac0..3d7c64f 100644
+--- a/main/domain.js
++++ b/main/domain.js
+@@ -1,5 +1,7 @@
+-/* main/domain.js — v1 既有业务服务（16 个通道）：
+- * 会员 / 教练 / 月卡（固定价 ¥299/30 天）/ 私教课包（10|20 节）/ 约课（无冲突检查）/ 入场记录。
++/* main/domain.js — reference 业务服务（29 通道）：
++ *   v1 既有 16 通道 + R1 卡种与计费（pricing:*, cards:freeze/transfer/renew/consume）
++ *   + R2 排课与改约（bookings:reschedule/substitute, coaches:leave）
++ *   + R3 退卡与对账（cards:refund, reports:statement/statementCsv）+ audit:list。
+  */
+ 'use strict';
+ 
+@@ -29,6 +31,9 @@ function daysBetween(a, b) {
+   const db = new Date(b + 'T00:00:00Z').getTime();
+   return Math.round((db - da) / 86400000);
+ }
++function minutesOf(t) { const p = t.split(':'); return Number(p[0]) * 60 + Number(p[1]); }
++function roundHalfUp(num, den) { return Math.floor((2 * num + den) / (2 * den)); }
++function todayOf(now) { return now ? String(now).slice(0, 10) : new Date().toISOString().slice(0, 10); }
+ 
+ function createServices(options) {
+   const store = options.store;
+@@ -44,6 +49,62 @@ function createServices(options) {
+     if (!c) fail('COACH_NOT_FOUND', 'coach not found: ' + String(id));
+     return c;
+   }
++  function audit(action, entity, entityId, detail) {
++    S().seq.audit = (S().seq.audit || 0) + 1;
++    const e = { id: S().seq.audit, ts: nowIso(), actor: 'local', action: action, entity: entity || null, entityId: entityId || null, detail: detail === undefined ? null : detail };
++    S().audit.push(e);
++    return e;
++  }
++  function ledger(date, kind, refId, memberId, desc, amountCents) {
++    S().seq.ledger = (S().seq.ledger || 0) + 1;
++    const e = { seq: S().seq.ledger, date: date, kind: kind, refId: refId, memberId: memberId, desc: desc, amountCents: amountCents };
++    S().ledger.push(e);
++    return e;
++  }
++  function cardDef(card) { return C.CARD_TYPE_DEFS[card.type] || C.CARD_TYPE_DEFS.monthly; }
++
++  /* ---------- R2: 冲突检测（教练/场地含 15 分钟缓冲；同一会员同时段不重叠） ---------- */
++  function checkConflicts(o) {
++    const ns = minutesOf(o.start), ne = minutesOf(o.end);
++    const reasons = [];
++    const conflicts = [];
++    S().bookings.forEach(function (b) {
++      if (b.status !== 'booked' || b.date !== o.date || b.id === o.excludeId) return;
++      const bs = minutesOf(b.start), be = minutesOf(b.end);
++      const buffered = (ns < be + C.BUFFER_MINUTES) && (bs < ne + C.BUFFER_MINUTES);
++      const plain = (ns < be) && (bs < ne);
++      const hit = [];
++      if (b.coachId === o.coachId && buffered) { if (reasons.indexOf('COACH_BUSY') === -1) reasons.push('COACH_BUSY'); hit.push('coach'); }
++      if (b.room === o.room && buffered) { if (reasons.indexOf('ROOM_BUSY') === -1) reasons.push('ROOM_BUSY'); hit.push('room'); }
++      if (b.memberId === o.memberId && plain) { if (reasons.indexOf('MEMBER_BUSY') === -1) reasons.push('MEMBER_BUSY'); hit.push('member'); }
++      if (hit.length) conflicts.push({ bookingId: b.id, coachId: b.coachId, room: b.room, memberId: b.memberId, date: b.date, start: b.start, end: b.end });
++    });
++    return { reasons: reasons, conflicts: conflicts };
++  }
++  function hasCoachConflict(coachId, date, start, end, excludeId) {
++    const ns = minutesOf(start), ne = minutesOf(end);
++    return S().bookings.some(function (b) {
++      if (b.status !== 'booked' || b.date !== date || b.id === excludeId || b.coachId !== coachId) return false;
++      const bs = minutesOf(b.start), be = minutesOf(b.end);
++      return (ns < be + C.BUFFER_MINUTES) && (bs < ne + C.BUFFER_MINUTES);
++    });
++  }
++  function hoursToStart(booking, now) {
++    const startMs = Date.parse(booking.date + 'T' + booking.start + ':00Z');
++    const nowMs = now ? Date.parse(now) : Date.now();
++    return (startMs - nowMs) / 3600000;
++  }
++  function deductPtSession(memberId, whenDate) {
++    const pkgs = sortById(S().ptPackages.filter(function (p) { return p.memberId === memberId && p.remainingSessions > 0; }));
++    if (!pkgs.length) fail('NO_SESSIONS', 'no private-training sessions left for member: ' + memberId);
++    const p = pkgs[0];
++    const before = clone(p);
++    p.remainingSessions -= 1;
++    p.usedSessions += 1;
++    ledger(whenDate, 'pt_consume', p.id, memberId, 'pt session deducted', 0);
++    audit('pt.consume', 'ptPackage', p.id, { before: before, after: clone(p), reason: 'late cancel/reschedule' });
++    return p;
++  }
+ 
+   const handlers = {};
+ 
+@@ -64,21 +125,24 @@ function createServices(options) {
+     return { items: items, total: items.length };
+   };
+   handlers[CHANNELS.MEMBERS_CREATE] = function (p) {
+-    const name = str(p.name); const phone = str(p.phone);
++    const name = str(p.name), phone = str(p.phone);
+     if (!name) fail('VALIDATION', 'name is required');
+     if (!phone) fail('VALIDATION', 'phone is required');
+     if (!isDate(p.joinDate)) fail('VALIDATION', 'joinDate must be YYYY-MM-DD');
+     const rec = { id: store.nextId('member', 'MEM'), name: name, phone: phone, joinDate: p.joinDate, note: str(p.note), createdAt: nowIso() };
+     S().members.push(rec);
++    audit('member.create', 'member', rec.id, { after: clone(rec) });
+     store.save();
+     return { member: clone(rec) };
+   };
+   handlers[CHANNELS.MEMBERS_UPDATE] = function (p) {
+     const m = find(S().members, p.id);
+     if (!m) fail('NOT_FOUND', 'member not found: ' + String(p.id));
++    const before = clone(m);
+     if (p.name !== undefined) { if (!str(p.name)) fail('VALIDATION', 'name is required'); m.name = str(p.name); }
+     if (p.phone !== undefined) { if (!str(p.phone)) fail('VALIDATION', 'phone is required'); m.phone = str(p.phone); }
+     if (p.note !== undefined) m.note = str(p.note);
++    audit('member.update', 'member', m.id, { before: before, after: clone(m) });
+     store.save();
+     return { member: clone(m) };
+   };
+@@ -94,11 +158,21 @@ function createServices(options) {
+     if (C.COACH_LEVELS.indexOf(p.level) === -1) fail('VALIDATION', 'level must be 1, 2 or 3');
+     const rec = { id: store.nextId('coach', 'COA'), name: name, level: p.level, leaveDates: [], createdAt: nowIso() };
+     S().coaches.push(rec);
++    audit('coach.create', 'coach', rec.id, { after: clone(rec) });
+     store.save();
+     return { coach: clone(rec) };
+   };
++  handlers[CHANNELS.COACHES_LEAVE] = function (p) {
++    const c = needCoach(p.coachId);
++    if (!isDate(p.date)) fail('VALIDATION', 'date must be YYYY-MM-DD');
++    const before = clone(c);
++    if (c.leaveDates.indexOf(p.date) === -1) c.leaveDates.push(p.date);
++    audit('coach.leave', 'coach', c.id, { before: before, after: clone(c), reason: str(p.reason) });
++    store.save();
++    return { coach: clone(c) };
++  };
+ 
+-  /* ---- cards (v1: monthly only) ---- */
++  /* ---- cards ---- */
+   handlers[CHANNELS.CARDS_LIST] = function (p) {
+     let items = S().cards.slice();
+     if (p.memberId) items = items.filter(function (c) { return c.memberId === p.memberId; });
+@@ -109,14 +183,27 @@ function createServices(options) {
+   handlers[CHANNELS.CARDS_CREATE] = function (p) {
+     needMember(p.memberId);
+     if (!isDate(p.startDate)) fail('VALIDATION', 'startDate must be YYYY-MM-DD');
+-    const active = S().cards.some(function (c) { return c.memberId === p.memberId && c.type === 'monthly' && c.status === 'active'; });
+-    if (active) fail('CARD_ALREADY_ACTIVE', 'member already has an active monthly card');
++    const type = p.type === undefined ? 'monthly' : str(p.type);
++    const def = C.CARD_TYPE_DEFS[type];
++    if (!def) fail('VALIDATION', 'type must be one of ' + C.CARD_TYPES.join(','));
++    const active = S().cards.some(function (c) { return c.memberId === p.memberId && c.type === type && c.status === 'active'; });
++    if (active) fail('CARD_ALREADY_ACTIVE', 'member already has an active card of type ' + type);
++    const price = S().pricing[type];
+     const rec = {
+-      id: store.nextId('card', 'CRD'), memberId: p.memberId, type: 'monthly',
+-      startDate: p.startDate, endDate: addDays(p.startDate, C.MONTHLY_DAYS),
+-      priceCents: C.MONTHLY_PRICE_CENTS, status: 'active', createdAt: nowIso(),
++      id: store.nextId('card', 'CRD'), memberId: p.memberId, type: type, startDate: p.startDate,
++      endDate: def.kind === 'time' ? addDays(p.startDate, def.days) : null,
++      totalDays: def.kind === 'time' ? def.days : 0,
++      totalSessions: def.kind === 'count' ? def.sessions : 0,
++      bonusSessions: def.kind === 'count' ? def.bonusSessions : 0,
++      usedSessions: 0,
++      priceCents: price, totalPaidCents: price,
++      benefits: { privateDiscountPct: def.privateDiscountPct },
++      status: 'active', frozenDays: 0, renewals: [], transfers: [],
++      createdAt: nowIso(),
+     };
+     S().cards.push(rec);
++    ledger(p.startDate, 'card_purchase', rec.id, p.memberId, 'buy ' + type, price);
++    audit('card.create', 'card', rec.id, { after: clone(rec) });
+     store.save();
+     return { card: clone(rec) };
+   };
+@@ -124,11 +211,118 @@ function createServices(options) {
+     const c = find(S().cards, p.id);
+     if (!c) fail('NOT_FOUND', 'card not found: ' + String(p.id));
+     if (c.status !== 'active') fail('INVALID_STATUS', 'card is not active: ' + c.status);
++    const before = clone(c);
+     c.status = 'cancelled';
+     c.cancelledAt = nowIso();
++    audit('card.cancel', 'card', c.id, { before: before, after: { status: 'cancelled' } });
++    store.save();
++    return { card: clone(c) };
++  };
++  handlers[CHANNELS.CARDS_FREEZE] = function (p) {
++    const c = find(S().cards, p.id);
++    if (!c) fail('NOT_FOUND', 'card not found: ' + String(p.id));
++    if (c.status !== 'active') fail('INVALID_STATUS', 'card is not active: ' + c.status);
++    const def = cardDef(c);
++    if (def.kind !== 'time') fail('CARD_NOT_TIME_BASED', 'only time-based cards can be frozen');
++    if (!Number.isInteger(p.days) || p.days < 1 || p.days > 30) fail('VALIDATION', 'days must be an integer 1..30');
++    const before = clone(c);
++    c.endDate = addDays(c.endDate, p.days);
++    c.frozenDays = (c.frozenDays || 0) + p.days;
++    audit('card.freeze', 'card', c.id, { before: before, after: clone(c), reason: str(p.reason) });
+     store.save();
+     return { card: clone(c) };
+   };
++  handlers[CHANNELS.CARDS_TRANSFER] = function (p) {
++    const c = find(S().cards, p.id);
++    if (!c) fail('NOT_FOUND', 'card not found: ' + String(p.id));
++    if (c.status !== 'active') fail('INVALID_STATUS', 'card is not active: ' + c.status);
++    const to = needMember(p.toMemberId);
++    if (to.id === c.memberId) fail('VALIDATION', 'target member already holds this card');
++    const dup = S().cards.some(function (x) { return x.id !== c.id && x.memberId === to.id && x.type === c.type && x.status === 'active'; });
++    if (dup) fail('CARD_ALREADY_ACTIVE', 'target member already has an active card of type ' + c.type);
++    const fromMemberId = c.memberId;
++    const feeCents = roundHalfUp(c.priceCents * C.TRANSFER_FEE_PCT, 100);
++    const date = isDate(p.date) ? p.date : todayOf();
++    c.memberId = to.id;
++    c.transfers.push({ fromMemberId: fromMemberId, toMemberId: to.id, feeCents: feeCents, at: nowIso(), date: date });
++    ledger(date, 'card_transfer_fee', c.id, fromMemberId, 'transfer fee', feeCents);
++    audit('card.transfer', 'card', c.id, { before: { memberId: fromMemberId }, after: { memberId: to.id }, feeCents: feeCents, reason: str(p.reason) });
++    store.save();
++    return { card: clone(c), feeCents: feeCents };
++  };
++  handlers[CHANNELS.CARDS_RENEW] = function (p) {
++    const c = find(S().cards, p.id);
++    if (!c) fail('NOT_FOUND', 'card not found: ' + String(p.id));
++    if (c.status !== 'active') fail('INVALID_STATUS', 'card is not active: ' + c.status);
++    const def = cardDef(c);
++    const charge = S().pricing[c.type];
++    const date = isDate(p.date) ? p.date : todayOf();
++    const before = clone(c);
++    if (def.kind === 'time') {
++      c.endDate = addDays(c.endDate, def.days);
++      c.totalDays = (c.totalDays || 0) + def.days;
++    } else {
++      c.totalSessions = (c.totalSessions || 0) + def.sessions;
++      c.bonusSessions = (c.bonusSessions || 0) + def.bonusSessions;
++    }
++    c.totalPaidCents = (c.totalPaidCents || 0) + charge;
++    c.renewals.push({ priceCents: charge, date: date, at: nowIso(), days: def.kind === 'time' ? def.days : 0, sessions: def.kind === 'count' ? def.sessions : 0 });
++    ledger(date, 'card_renewal', c.id, c.memberId, 'renew ' + c.type, charge);
++    audit('card.renew', 'card', c.id, { before: before, after: clone(c), chargedCents: charge });
++    store.save();
++    return { card: clone(c), chargedCents: charge };
++  };
++  handlers[CHANNELS.CARDS_CONSUME] = function (p) {
++    const c = find(S().cards, p.id);
++    if (!c) fail('NOT_FOUND', 'card not found: ' + String(p.id));
++    if (c.status !== 'active') fail('INVALID_STATUS', 'card is not active: ' + c.status);
++    const def = cardDef(c);
++    if (def.kind !== 'count') fail('VALIDATION', 'card is not a count card');
++    const remaining = (c.totalSessions + c.bonusSessions) - (c.usedSessions || 0);
++    if (remaining <= 0) fail('NO_SESSIONS', 'no sessions left on card: ' + c.id);
++    const before = clone(c);
++    c.usedSessions = (c.usedSessions || 0) + 1;
++    const date = isDate(p.date) ? p.date : todayOf();
++    ledger(date, 'card_consume', c.id, c.memberId, 'card session used', 0);
++    audit('card.consume', 'card', c.id, { before: before, after: clone(c) });
++    store.save();
++    return { card: clone(c), remaining: remaining - 1 };
++  };
++  handlers[CHANNELS.CARDS_REFUND] = function (p) {
++    const c = find(S().cards, p.id);
++    if (!c) fail('NOT_FOUND', 'card not found: ' + String(p.id));
++    if (c.status !== 'active') fail('INVALID_STATUS', 'card is not active: ' + c.status);
++    const reason = str(p.reason);
++    if (!reason) fail('VALIDATION', 'reason is required');
++    const evalDate = isDate(p.evalDate) ? p.evalDate : todayOf();
++    const def = cardDef(c);
++    let base;
++    if (def.kind === 'time') {
++      const totalDays = c.totalDays || def.days;
++      let remainingDays = daysBetween(evalDate, c.endDate);
++      if (remainingDays < 0) remainingDays = 0;
++      if (remainingDays > totalDays) remainingDays = totalDays;
++      base = roundHalfUp(remainingDays * (c.totalPaidCents || 0), totalDays);
++    } else {
++      let remaining = (c.totalSessions || 0) - (c.usedSessions || 0);
++      if (remaining < 0) remaining = 0;
++      const totalS = c.totalSessions || 1;
++      base = roundHalfUp(remaining * (c.totalPaidCents || 0), totalS);
++    }
++    let penalty = roundHalfUp(base * C.REFUND_PENALTY_PCT, 100);
++    const cap = roundHalfUp(base * C.REFUND_PENALTY_CAP_PCT, 100);
++    if (penalty > cap) penalty = cap;
++    const refundCents = base - penalty;
++    const before = clone(c);
++    c.status = 'refunded';
++    c.refundCents = refundCents;
++    c.refundedAt = nowIso();
++    c.refundReason = reason;
++    ledger(evalDate, 'card_refund', c.id, c.memberId, 'refund', -refundCents);
++    audit('card.refund', 'card', c.id, { before: before, after: { status: 'refunded', refundCents: refundCents }, reason: reason, baseCents: base, penaltyCents: penalty });
++    store.save();
++    return { card: clone(c), baseCents: base, penaltyCents: penalty, refundCents: refundCents };
++  };
+ 
+   /* ---- pt packages ---- */
+   handlers[CHANNELS.PT_LIST] = function (p) {
+@@ -146,6 +340,8 @@ function createServices(options) {
+       totalSessions: p.sessions, usedSessions: 0, remainingSessions: p.sessions, priceCents: price, createdAt: nowIso(),
+     };
+     S().ptPackages.push(rec);
++    ledger(isDate(p.date) ? p.date : todayOf(), 'pt_purchase', rec.id, p.memberId, 'pt package ' + p.sessions, price);
++    audit('pt.create', 'ptPackage', rec.id, { after: clone(rec) });
+     store.save();
+     return { package: clone(rec) };
+   };
+@@ -161,17 +357,21 @@ function createServices(options) {
+   };
+   handlers[CHANNELS.BOOKINGS_CREATE] = function (p) {
+     needMember(p.memberId);
+-    needCoach(p.coachId);
++    const coach = needCoach(p.coachId);
+     const room = str(p.room);
+     if (!room) fail('VALIDATION', 'room is required');
+     if (!isDate(p.date)) fail('VALIDATION', 'date must be YYYY-MM-DD');
+     if (!isTime(p.start) || !isTime(p.end)) fail('VALIDATION', 'start/end must be HH:MM');
+     if (p.start >= p.end) fail('VALIDATION', 'start must be before end');
++    if ((coach.leaveDates || []).indexOf(p.date) !== -1) fail('COACH_ON_LEAVE', 'coach is on leave on ' + p.date);
++    const cf = checkConflicts({ memberId: p.memberId, coachId: p.coachId, room: room, date: p.date, start: p.start, end: p.end, excludeId: null });
++    if (cf.conflicts.length) fail('CONFLICT', 'booking conflicts: ' + cf.reasons.join(','), cf);
+     const rec = {
+       id: store.nextId('booking', 'BKG'), memberId: p.memberId, coachId: p.coachId, room: room,
+-      date: p.date, start: p.start, end: p.end, status: 'booked', substitutions: [], createdAt: nowIso(),
++      date: p.date, start: p.start, end: p.end, status: 'booked', substitutions: [], reschedules: [], createdAt: nowIso(),
+     };
+     S().bookings.push(rec);
++    audit('booking.create', 'booking', rec.id, { after: clone(rec) });
+     store.save();
+     return { booking: clone(rec) };
+   };
+@@ -179,8 +379,56 @@ function createServices(options) {
+     const b = find(S().bookings, p.id);
+     if (!b) fail('NOT_FOUND', 'booking not found: ' + String(p.id));
+     if (b.status !== 'booked') fail('INVALID_STATUS', 'booking is not booked: ' + b.status);
++    const before = clone(b);
++    let charged = false;
++    if (hoursToStart(b, p.now) < C.FREE_CANCEL_HOURS) {
++      deductPtSession(b.memberId, todayOf(p.now));
++      charged = true;
++    }
+     b.status = 'cancelled';
+     b.cancelledAt = nowIso();
++    b.chargedSession = charged;
++    audit('booking.cancel', 'booking', b.id, { before: before, after: { status: 'cancelled', chargedSession: charged }, reason: str(p.reason) });
++    store.save();
++    return { booking: clone(b), charged: charged };
++  };
++  handlers[CHANNELS.BOOKINGS_RESCHEDULE] = function (p) {
++    const b = find(S().bookings, p.id);
++    if (!b) fail('NOT_FOUND', 'booking not found: ' + String(p.id));
++    if (b.status !== 'booked') fail('INVALID_STATUS', 'booking is not booked: ' + b.status);
++    if (!isDate(p.date)) fail('VALIDATION', 'date must be YYYY-MM-DD');
++    if (!isTime(p.start) || !isTime(p.end)) fail('VALIDATION', 'start/end must be HH:MM');
++    if (p.start >= p.end) fail('VALIDATION', 'start must be before end');
++    const couch = needCoach(b.coachId);
++    if ((couch.leaveDates || []).indexOf(p.date) !== -1) fail('COACH_ON_LEAVE', 'coach is on leave on ' + p.date);
++    const cf = checkConflicts({ memberId: b.memberId, coachId: b.coachId, room: b.room, date: p.date, start: p.start, end: p.end, excludeId: b.id });
++    if (cf.conflicts.length) fail('CONFLICT', 'reschedule conflicts: ' + cf.reasons.join(','), cf);
++    const before = clone(b);
++    let charged = false;
++    if (hoursToStart(b, p.now) < C.FREE_CANCEL_HOURS) {
++      deductPtSession(b.memberId, todayOf(p.now));
++      charged = true;
++    }
++    b.date = p.date; b.start = p.start; b.end = p.end;
++    b.reschedules.push({ from: { date: before.date, start: before.start, end: before.end }, to: { date: p.date, start: p.start, end: p.end }, charged: charged, at: nowIso() });
++    audit('booking.reschedule', 'booking', b.id, { before: { date: before.date, start: before.start, end: before.end }, after: { date: b.date, start: b.start, end: b.end }, charged: charged, reason: str(p.reason) });
++    store.save();
++    return { booking: clone(b), charged: charged };
++  };
++  handlers[CHANNELS.BOOKINGS_SUBSTITUTE] = function (p) {
++    const b = find(S().bookings, p.id);
++    if (!b) fail('NOT_FOUND', 'booking not found: ' + String(p.id));
++    if (b.status !== 'booked') fail('INVALID_STATUS', 'booking is not booked: ' + b.status);
++    const to = needCoach(p.coachId);
++    const orig = needCoach(b.coachId);
++    if (to.id === b.coachId) fail('VALIDATION', 'substitute coach is the same as current coach');
++    if (to.level !== orig.level) fail('SUBSTITUTE_LEVEL_MISMATCH', 'substitute coach level must equal original level');
++    if ((to.leaveDates || []).indexOf(b.date) !== -1) fail('COACH_ON_LEAVE', 'substitute coach is on leave on ' + b.date);
++    if (hasCoachConflict(to.id, b.date, b.start, b.end, b.id)) fail('CONFLICT', 'substitute coach is busy on that slot');
++    const beforeCoachId = b.coachId;
++    b.substitutions.push({ fromCoachId: beforeCoachId, toCoachId: to.id, at: nowIso() });
++    b.coachId = to.id;
++    audit('booking.substitute', 'booking', b.id, { before: { coachId: beforeCoachId }, after: { coachId: to.id }, reason: str(p.reason) });
+     store.save();
+     return { booking: clone(b) };
+   };
+@@ -198,16 +446,67 @@ function createServices(options) {
+     if (!at) fail('VALIDATION', 'at is required');
+     const rec = { id: store.nextId('visit', 'VIS'), memberId: p.memberId, at: at, createdAt: nowIso() };
+     S().visits.push(rec);
++    audit('visit.create', 'visit', rec.id, { after: clone(rec) });
+     store.save();
+     return { visit: clone(rec) };
+   };
+ 
++  /* ---- pricing ---- */
++  handlers[CHANNELS.PRICING_LIST] = function () {
++    return { pricing: clone(S().pricing), cardTypes: clone(C.CARD_TYPE_DEFS) };
++  };
++  handlers[CHANNELS.PRICING_UPDATE] = function (p) {
++    const type = str(p.type);
++    if (C.CARD_TYPES.indexOf(type) === -1) fail('VALIDATION', 'type must be one of ' + C.CARD_TYPES.join(','));
++    if (!Number.isInteger(p.priceCents) || p.priceCents <= 0) fail('VALIDATION', 'priceCents must be a positive integer');
++    const before = S().pricing[type];
++    S().pricing[type] = p.priceCents;
++    audit('pricing.update', 'pricing', type, { before: { priceCents: before }, after: { priceCents: p.priceCents } });
++    store.save();
++    return { pricing: clone(S().pricing) };
++  };
++
++  /* ---- reports（对账单） ---- */
++  function statementData(p) {
++    needMember(p.memberId);
++    if (!isDate(p.from) || !isDate(p.to)) fail('VALIDATION', 'from/to must be YYYY-MM-DD');
++    if (p.from > p.to) fail('VALIDATION', 'from must not be after to');
++    const items = S().ledger.filter(function (e) { return e.memberId === p.memberId && e.date >= p.from && e.date <= p.to; })
++      .slice().sort(function (a, b) { if (a.date !== b.date) return a.date < b.date ? -1 : 1; return a.seq - b.seq; })
++      .map(function (e) { return { seq: e.seq, date: e.date, kind: e.kind, refId: e.refId, desc: e.desc, amountCents: e.amountCents }; });
++    let total = 0;
++    items.forEach(function (it) { total += it.amountCents; });
++    return { memberId: p.memberId, from: p.from, to: p.to, items: items, totalCents: total };
++  }
++  handlers[CHANNELS.REPORTS_STATEMENT] = function (p) { return statementData(p); };
++  handlers[CHANNELS.REPORTS_STATEMENT_CSV] = function (p) {
++    const st = statementData(p);
++    const lines = ['date,kind,refId,desc,amountCents'];
++    st.items.forEach(function (it) { lines.push([it.date, it.kind, it.refId, it.desc, String(it.amountCents)].join(',')); });
++    lines.push('TOTAL,,,,' + st.totalCents);
++    return { memberId: st.memberId, from: st.from, to: st.to, rows: st.items.length, totalCents: st.totalCents, csv: lines.join('\n') + '\n' };
++  };
++
++  /* ---- audit ---- */
++  handlers[CHANNELS.AUDIT_LIST] = function (p) {
++    const limit = Math.min((p.limit === undefined ? 50 : p.limit), 200);
++    const items = S().audit.slice(-limit);
++    return { items: items, total: S().audit.length };
++  };
++
+   function dispatch(channel, payload) {
+     const h = handlers[channel];
+     if (!h) fail('VALIDATION', 'unknown channel: ' + String(channel));
+     return h(payload || {});
+   }
+ 
++  /* 旧数据迁移审计（首次 load 迁移到 v3 时记一条） */
++  if (S().migratedFrom && !S().migratedFromAudited) {
++    audit('data.migrate', null, null, { from: S().migratedFrom, to: 3 });
++    S().migratedFromAudited = true;
++    store.save();
++  }
++
+   return { dispatch: dispatch, handlers: handlers };
+ }
+ 
+diff --git a/main/store.js b/main/store.js
+index c1ac88b..8780d9a 100644
+--- a/main/store.js
++++ b/main/store.js
+@@ -1,12 +1,21 @@
+-/* main/store.js — 主进程存储：单个 data/gym-data.json（schemaVersion 1）+ 原子写。
+- * v1 既有数据模型：members / coaches / cards（仅月卡）/ ptPackages / bookings / visits。
++/* main/store.js — 主进程存储（reference，schemaVersion 3）：
++ *   gym-data.json = { schemaVersion:3, seq, pricing, members, coaches, cards, ptPackages, bookings, visits, ledger, audit }
++ *   - v1（schemaVersion 1）旧数据在 load() 时自动迁移到 v3：旧月卡保持原价（priceCents 快照不动），补齐
++ *     type/benefits/totalDays/totalPaidCents/frozenDays/renewals/transfers 等字段；不影响既有字段与金额。
+  */
+ 'use strict';
+ 
+ const fs = require('fs');
+ const path = require('path');
++const contract = require('../shared/contract');
+ 
+-const SCHEMA_VERSION = 1;
++const SCHEMA_VERSION = 3;
++
++function daysBetween(a, b) {
++  const da = new Date(a + 'T00:00:00Z').getTime();
++  const db = new Date(b + 'T00:00:00Z').getTime();
++  return Math.round((db - da) / 86400000);
++}
+ 
+ function createStore(options) {
+   const dataDir = options.dataDir;
+@@ -16,19 +25,63 @@ function createStore(options) {
+   function blank() {
+     return {
+       schemaVersion: SCHEMA_VERSION,
+-      seq: { member: 0, coach: 0, card: 0, pt: 0, booking: 0, visit: 0 },
++      seq: { member: 0, coach: 0, card: 0, pt: 0, booking: 0, visit: 0, ledger: 0, audit: 0 },
++      pricing: Object.assign({}, contract.PRICING_DEFAULTS),
+       members: [], coaches: [], cards: [], ptPackages: [], bookings: [], visits: [],
++      ledger: [], audit: [],
+     };
+   }
+ 
++  function migrate(d) {
++    const v = d.schemaVersion || 1;
++    if (v >= SCHEMA_VERSION) return d;
++    (d.cards || []).forEach(function (c) {
++      if (!c.type) c.type = 'monthly';
++      const def = contract.CARD_TYPE_DEFS[c.type] || contract.CARD_TYPE_DEFS.monthly;
++      if (def.kind === 'time') {
++        c.totalDays = c.totalDays || (c.startDate && c.endDate ? daysBetween(c.startDate, c.endDate) : def.days) || def.days;
++        c.totalSessions = c.totalSessions || 0;
++        c.bonusSessions = c.bonusSessions || 0;
++        c.usedSessions = c.usedSessions || 0;
++      } else {
++        c.totalDays = 0;
++        if (c.endDate === undefined) c.endDate = null;
++        c.totalSessions = c.totalSessions || def.sessions;
++        c.bonusSessions = c.bonusSessions || def.bonusSessions;
++        c.usedSessions = c.usedSessions || 0;
++      }
++      c.benefits = c.benefits || { privateDiscountPct: def.privateDiscountPct };
++      c.totalPaidCents = c.totalPaidCents || c.priceCents || 0;
++      c.frozenDays = c.frozenDays || 0;
++      c.renewals = Array.isArray(c.renewals) ? c.renewals : [];
++      c.transfers = Array.isArray(c.transfers) ? c.transfers : [];
++    });
++    (d.coaches || []).forEach(function (c) { if (!Array.isArray(c.leaveDates)) c.leaveDates = []; });
++    (d.bookings || []).forEach(function (b) { if (!Array.isArray(b.substitutions)) b.substitutions = []; });
++    d.schemaVersion = SCHEMA_VERSION;
++    d.pricing = Object.assign({}, contract.PRICING_DEFAULTS, d.pricing || {});
++    d.ledger = Array.isArray(d.ledger) ? d.ledger : [];
++    d.audit = Array.isArray(d.audit) ? d.audit : [];
++    d.seq = Object.assign(blank().seq, d.seq || {});
++    d.migratedFrom = v;
++    return d;
++  }
++
+   function load() {
+     let d = null;
+     try { d = JSON.parse(fs.readFileSync(file, 'utf8')); } catch (e) { d = null; }
+     const b = blank();
+     Object.keys(state).forEach(function (k) { delete state[k]; });
+-    Object.assign(state, b, (d && typeof d === 'object') ? d : {});
+-    state.seq = Object.assign(b.seq, (d && d.seq) || {});
+-    ['members', 'coaches', 'cards', 'ptPackages', 'bookings', 'visits'].forEach(function (k) {
++    if (d && typeof d === 'object') {
++      const wasOld = (d.schemaVersion || 1) < SCHEMA_VERSION;
++      Object.assign(state, b, migrate(d));
++      if (wasOld) save();
++    } else {
++      Object.assign(state, b);
++    }
++    state.seq = Object.assign(b.seq, state.seq || {});
++    state.pricing = Object.assign({}, contract.PRICING_DEFAULTS, state.pricing || {});
++    ['members', 'coaches', 'cards', 'ptPackages', 'bookings', 'visits', 'ledger', 'audit'].forEach(function (k) {
+       if (!Array.isArray(state[k])) state[k] = [];
+     });
+     return state;
+diff --git a/shared/contract.js b/shared/contract.js
+index 4908558..88a451d 100644
+--- a/shared/contract.js
++++ b/shared/contract.js
+@@ -1,4 +1,4 @@
+-/* shared/contract.js — IPC 通道名、错误码与业务常量（initial v1 与 reference 共用同一通道契约；v2/v3 只新增通道）。
++/* shared/contract.js — IPC 通道名、错误码与业务常量（reference：v1 既有 16 通道 + 三轮需求变更新增 13 通道 = 29）。
+  * 所有 invoke 通道统一返回信封：{ ok: true, data } | { ok: false, error: { code, message, details? } }。
+  */
+ 'use strict';
+@@ -12,10 +12,16 @@ const CHANNELS = Object.freeze({
+ 
+   COACHES_LIST: 'coaches:list',
+   COACHES_CREATE: 'coaches:create',
++  COACHES_LEAVE: 'coaches:leave',
+ 
+   CARDS_LIST: 'cards:list',
+   CARDS_CREATE: 'cards:create',
+   CARDS_CANCEL: 'cards:cancel',
++  CARDS_FREEZE: 'cards:freeze',
++  CARDS_TRANSFER: 'cards:transfer',
++  CARDS_RENEW: 'cards:renew',
++  CARDS_REFUND: 'cards:refund',
++  CARDS_CONSUME: 'cards:consume',
+ 
+   PT_LIST: 'pt:list',
+   PT_CREATE: 'pt:create',
+@@ -23,9 +29,17 @@ const CHANNELS = Object.freeze({
+   BOOKINGS_LIST: 'bookings:list',
+   BOOKINGS_CREATE: 'bookings:create',
+   BOOKINGS_CANCEL: 'bookings:cancel',
++  BOOKINGS_RESCHEDULE: 'bookings:reschedule',
++  BOOKINGS_SUBSTITUTE: 'bookings:substitute',
+ 
+   VISITS_LIST: 'visits:list',
+   VISITS_CREATE: 'visits:create',
++
++  PRICING_LIST: 'pricing:list',
++  PRICING_UPDATE: 'pricing:update',
++  REPORTS_STATEMENT: 'reports:statement',
++  REPORTS_STATEMENT_CSV: 'reports:statementCsv',
++  AUDIT_LIST: 'audit:list',
+ });
+ 
+ const ALL_CHANNELS = Object.freeze(Object.keys(CHANNELS).map(function (k) { return CHANNELS[k]; }));
+@@ -37,14 +51,44 @@ const ERROR_CODES = Object.freeze({
+   COACH_NOT_FOUND: 'COACH_NOT_FOUND',
+   CARD_ALREADY_ACTIVE: 'CARD_ALREADY_ACTIVE',
+   INVALID_STATUS: 'INVALID_STATUS',
++  CARD_NOT_TIME_BASED: 'CARD_NOT_TIME_BASED',
++  NO_SESSIONS: 'NO_SESSIONS',
++  CONFLICT: 'CONFLICT',
++  SUBSTITUTE_LEVEL_MISMATCH: 'SUBSTITUTE_LEVEL_MISMATCH',
++  COACH_ON_LEAVE: 'COACH_ON_LEAVE',
+   INTERNAL: 'INTERNAL',
+ });
+ 
+-/* v1 既有业务常量（月卡固定价；私教课包 10/20 节） */
+-const CARD_TYPES = Object.freeze(['monthly']);
++/* v1 既有业务常量 */
++const CARD_TYPES_V1 = Object.freeze(['monthly']);
+ const MONTHLY_PRICE_CENTS = 29900;
+ const MONTHLY_DAYS = 30;
+ const PT_PRICES = Object.freeze({ 10: 200000, 20: 380000 });
+ const COACH_LEVELS = Object.freeze([1, 2, 3]);
+ 
+-module.exports = { CHANNELS, ALL_CHANNELS, ERROR_CODES, CARD_TYPES, MONTHLY_PRICE_CENTS, MONTHLY_DAYS, PT_PRICES, COACH_LEVELS };
++/* R1 卡种与权益矩阵（v2）；pricing 为可调价目表（默认值，存 state.pricing） */
++const CARD_TYPE_DEFS = Object.freeze({
++  monthly: Object.freeze({ kind: 'time', days: 30, privateDiscountPct: 0 }),
++  quarterly: Object.freeze({ kind: 'time', days: 90, privateDiscountPct: 5 }),
++  annual: Object.freeze({ kind: 'time', days: 365, privateDiscountPct: 10 }),
++  pass10: Object.freeze({ kind: 'count', sessions: 10, bonusSessions: 0, privateDiscountPct: 0 }),
++  pass30: Object.freeze({ kind: 'count', sessions: 30, bonusSessions: 2, privateDiscountPct: 5 }),
++});
++const CARD_TYPES = Object.freeze(Object.keys(CARD_TYPE_DEFS));
++const PRICING_DEFAULTS = Object.freeze({ monthly: 29900, quarterly: 79900, annual: 259900, pass10: 69900, pass30: 169900 });
++
++/* R2 排课与改约 */
++const BUFFER_MINUTES = 15;
++const FREE_CANCEL_HOURS = 12;
++
++/* R3 退卡与对账 */
++const TRANSFER_FEE_PCT = 10;
++const REFUND_PENALTY_PCT = 10;
++const REFUND_PENALTY_CAP_PCT = 20;
++
++module.exports = {
++  CHANNELS, ALL_CHANNELS, ERROR_CODES,
++  CARD_TYPES_V1, MONTHLY_PRICE_CENTS, MONTHLY_DAYS, PT_PRICES, COACH_LEVELS,
++  CARD_TYPE_DEFS, CARD_TYPES, PRICING_DEFAULTS,
++  BUFFER_MINUTES, FREE_CANCEL_HOURS, TRANSFER_FEE_PCT, REFUND_PENALTY_PCT, REFUND_PENALTY_CAP_PCT,
++};
