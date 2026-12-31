@@ -1,0 +1,142 @@
+TAP version 13
+# Subtest: L01 members:create 返回 MEM-0001 + 默认值并落库
+ok 1 - L01 members:create 返回 MEM-0001 + 默认值并落库
+  ---
+  duration_ms: 126.0913
+  type: 'test'
+  ...
+# Subtest: L02 members:list 按 id 升序并支持 query（name/phone）
+ok 2 - L02 members:list 按 id 升序并支持 query（name/phone）
+  ---
+  duration_ms: 80.0226
+  type: 'test'
+  ...
+# Subtest: L03 members:update 更新 name/phone/note
+ok 3 - L03 members:update 更新 name/phone/note
+  ---
+  duration_ms: 92.5598
+  type: 'test'
+  ...
+# Subtest: L04 members:create 校验：name/phone 必填、joinDate 为 YYYY-MM-DD
+ok 4 - L04 members:create 校验：name/phone 必填、joinDate 为 YYYY-MM-DD
+  ---
+  duration_ms: 74.9779
+  type: 'test'
+  ...
+# Subtest: L05 coaches:create 返回 COA-0001 并校验 level ∈ {1,2,3}
+ok 5 - L05 coaches:create 返回 COA-0001 并校验 level ∈ {1,2,3}
+  ---
+  duration_ms: 79.5492
+  type: 'test'
+  ...
+# Subtest: L06 coaches:list 按 id 升序返回全部教练
+ok 6 - L06 coaches:list 按 id 升序返回全部教练
+  ---
+  duration_ms: 76.9222
+  type: 'test'
+  ...
+# Subtest: L07 cards:create（月卡）返回 CRD-0001：价格 29900、endDate=startDate+30 天、status=active
+ok 7 - L07 cards:create（月卡）返回 CRD-0001：价格 29900、endDate=startDate+30 天、status=active
+  ---
+  duration_ms: 79.634
+  type: 'test'
+  ...
+# Subtest: L08 cards:create 校验：会员存在；同一会员已有有效月卡 → CARD_ALREADY_ACTIVE
+ok 8 - L08 cards:create 校验：会员存在；同一会员已有有效月卡 → CARD_ALREADY_ACTIVE
+  ---
+  duration_ms: 79.2407
+  type: 'test'
+  ...
+# Subtest: L09 cards:list 支持 memberId / status 过滤并按 id 升序
+ok 9 - L09 cards:list 支持 memberId / status 过滤并按 id 升序
+  ---
+  duration_ms: 95.8633
+  type: 'test'
+  ...
+# Subtest: L10 cards:cancel 取消有效卡；再次取消 → INVALID_STATUS
+ok 10 - L10 cards:cancel 取消有效卡；再次取消 → INVALID_STATUS
+  ---
+  duration_ms: 91.0081
+  type: 'test'
+  ...
+# Subtest: L11 pt:create 私教课包：10 节 200000 / 20 节 380000，remaining=total
+ok 11 - L11 pt:create 私教课包：10 节 200000 / 20 节 380000，remaining=total
+  ---
+  duration_ms: 91.8997
+  type: 'test'
+  ...
+# Subtest: L12 pt:create 校验：sessions 只能 10|20；会员必须存在
+ok 12 - L12 pt:create 校验：sessions 只能 10|20；会员必须存在
+  ---
+  duration_ms: 90.5089
+  type: 'test'
+  ...
+# Subtest: L13 pt:list 支持 memberId 过滤并按 id 升序
+ok 13 - L13 pt:list 支持 memberId 过滤并按 id 升序
+  ---
+  duration_ms: 83.1438
+  type: 'test'
+  ...
+# Subtest: L14 bookings:create 返回 BKG-0001，status=booked，substitutions=[]
+ok 14 - L14 bookings:create 返回 BKG-0001，status=booked，substitutions=[]
+  ---
+  duration_ms: 91.3168
+  type: 'test'
+  ...
+# Subtest: L15 bookings:create 校验：会员/教练存在、date/时间格式、start<end
+ok 15 - L15 bookings:create 校验：会员/教练存在、date/时间格式、start<end
+  ---
+  duration_ms: 92.281
+  type: 'test'
+  ...
+# Subtest: L16 bookings:list 支持 memberId/date/status 过滤并按 id 升序
+ok 16 - L16 bookings:list 支持 memberId/date/status 过滤并按 id 升序
+  ---
+  duration_ms: 85.3215
+  type: 'test'
+  ...
+# Subtest: L17 bookings:cancel 取消 booked 预约；对已取消预约再取消 → INVALID_STATUS
+ok 17 - L17 bookings:cancel 取消 booked 预约；对已取消预约再取消 → INVALID_STATUS
+  ---
+  duration_ms: 88.8425
+  type: 'test'
+  ...
+# Subtest: L18 visits:create 返回 VIS-0001；会员必须存在且 at 必填
+ok 18 - L18 visits:create 返回 VIS-0001；会员必须存在且 at 必填
+  ---
+  duration_ms: 90.9663
+  type: 'test'
+  ...
+# Subtest: L19 visits:list 支持 memberId 过滤并按 id 升序
+ok 19 - L19 visits:list 支持 memberId 过滤并按 id 升序
+  ---
+  duration_ms: 95.2215
+  type: 'test'
+  ...
+# Subtest: L20 dashboard:summary 汇总计数
+ok 20 - L20 dashboard:summary 汇总计数
+  ---
+  duration_ms: 100.669
+  type: 'test'
+  ...
+# Subtest: L21 持久化：关闭后以同一数据目录再次启动，数据仍在且编号延续
+ok 21 - L21 持久化：关闭后以同一数据目录再次启动，数据仍在且编号延续
+  ---
+  duration_ms: 161.5024
+  type: 'test'
+  ...
+# Subtest: L22 渲染器：标题、5 个视图 tab、默认总览视图可见
+ok 22 - L22 渲染器：标题、5 个视图 tab、默认总览视图可见
+  ---
+  duration_ms: 109.6254
+  type: 'test'
+  ...
+1..22
+# tests 22
+# suites 0
+# pass 22
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 2483.8316

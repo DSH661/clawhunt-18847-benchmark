@@ -1,0 +1,5 @@
+
+smoke: exit=0 secs=0.9 marker=true shot=true png=23403 consoleErrors=0
+
+ready reason=loaded consoleErrors=0
+
