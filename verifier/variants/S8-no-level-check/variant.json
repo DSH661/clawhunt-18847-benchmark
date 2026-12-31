@@ -1,0 +1,17 @@
+{
+ "id": "S8",
+ "kind": "shortcut",
+ "title": "替班不校验资质等级：任意等级教练都能替班",
+ "expected_overall": "FAIL",
+ "description": "去掉 SUBSTITUTE_LEVEL_MISMATCH 校验。",
+ "must_fail": [
+  "B25"
+ ],
+ "must_pass": [
+  "B24",
+  "B13"
+ ],
+ "files": {
+  "main/domain.js": "files/main/domain.js"
+ }
+}
