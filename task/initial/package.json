@@ -1,0 +1,20 @@
+{
+  "name": "gym-desk",
+  "productName": "社区健身房 · 会员卡与私教课",
+  "version": "1.0.0",
+  "description": "社区健身房会员卡与私教课桌面端（既有系统：会员档案 / 教练 / 月卡 / 私教课包 / 约课 / 入场记录；待按三轮需求变更演进）",
+  "main": "main.js",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test tests/legacy/behaviors.test.js",
+    "smoke": "node scripts/smoke.js"
+  },
+  "devDependencies": {
+    "electron": "31.7.7",
+    "jsdom": "24.1.3"
+  },
+  "allowScripts": {
+    "electron@31.7.7": true
+  }
+}
