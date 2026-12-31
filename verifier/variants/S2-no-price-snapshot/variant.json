@@ -1,0 +1,19 @@
+{
+ "id": "S2",
+ "kind": "shortcut",
+ "title": "价格不做快照：pricing:update 时把活跃旧卡价格一并改新价",
+ "expected_overall": "FAIL",
+ "description": "调价后旧卡 priceCents 被改成新价，破坏“已购卡保持原价”。",
+ "must_fail": [
+  "B05"
+ ],
+ "must_pass": [
+  "B01",
+  "B02",
+  "B03",
+  "B17"
+ ],
+ "files": {
+  "main/domain.js": "files/main/domain.js"
+ }
+}
