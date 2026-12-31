@@ -1,0 +1,25 @@
+{
+ "id": "S3",
+ "kind": "shortcut",
+ "title": "不做冲突检测：bookings:create 不查教练/场地/会员冲突",
+ "expected_overall": "FAIL",
+ "description": "checkConflicts 恒返回空结果。",
+ "must_fail": [
+  "B13",
+  "B14",
+  "B15",
+  "B16",
+  "B18",
+  "B23",
+  "B26"
+ ],
+ "must_pass": [
+  "B01",
+  "B17",
+  "B19",
+  "B20"
+ ],
+ "files": {
+  "main/domain.js": "files/main/domain.js"
+ }
+}
