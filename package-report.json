@@ -1,0 +1,273 @@
+{
+ "package": "clawhunt-18847-b5-requirement-change-electron-09834",
+ "parts": {
+  "provenance": {
+   "checks": [
+    {
+     "detail": "",
+     "item": "README.md present (>=400 chars)",
+     "ok": true
+    },
+    {
+     "detail": "",
+     "item": "SOURCES.md present (>=400 chars)",
+     "ok": true
+    },
+    {
+     "detail": "",
+     "item": "THIRD-PARTY.md present (>=400 chars)",
+     "ok": true
+    },
+    {
+     "detail": "",
+     "item": "UNIQUENESS.md present (>=400 chars)",
+     "ok": true
+    },
+    {
+     "detail": "",
+     "item": "LICENSE: MIT + explicit AI training / evaluation / rewriting permission",
+     "ok": true
+    },
+    {
+     "detail": "",
+     "item": "SOURCES.md: original + synthetic data + no real data / credentials / PII",
+     "ok": true
+    },
+    {
+     "detail": "",
+     "item": "fixtures/gym-data-v1.sample.json present",
+     "ok": true
+    },
+    {
+     "detail": "",
+     "item": "fixtures/statement-sample.csv present",
+     "ok": true
+    },
+    {
+     "detail": "",
+     "item": "tools/check_package.py present",
+     "ok": true
+    },
+    {
+     "detail": "",
+     "item": "tools/make_manifest.py present",
+     "ok": true
+    },
+    {
+     "detail": "missing: ",
+     "item": "logs/: required raw logs + smoke PNGs present",
+     "ok": true
+    },
+    {
+     "detail": "",
+     "item": "logs/initial-tests.log & reference-tests.log show 22 pass / 0 fail",
+     "ok": true
+    },
+    {
+     "detail": "png=23403B",
+     "item": "logs/smoke-initial.log: real Electron smoke exit=0, consoleErrors=0; PNG > 10KB",
+     "ok": true
+    },
+    {
+     "detail": "png=23403B",
+     "item": "logs/smoke-reference.log: real Electron smoke exit=0, consoleErrors=0; PNG > 10KB",
+     "ok": true
+    },
+    {
+     "detail": "",
+     "item": "logs/verifier-initial.log shows 27/68 and logs/verifier-reference.log shows 68/68",
+     "ok": true
+    },
+    {
+     "detail": "",
+     "item": "logs/discrimination.log shows ALL OK",
+     "ok": true
+    },
+    {
+     "detail": "",
+     "item": "logs/check_package.log: self-check evidence present (parts present + summary)",
+     "ok": true
+    },
+    {
+     "detail": "",
+     "item": "logs/clean-repro.log: clean copy -> npm ci -> 22 pass x2 -> verifier 68/68 -> clean-repro: OK",
+     "ok": true
+    }
+   ],
+   "ok": true
+  },
+  "solution": {
+   "checks": [
+    {
+     "detail": "missing: ",
+     "item": "reference workspace files present (same 17 files as initial)",
+     "ok": true
+    },
+    {
+     "detail": "missing: ",
+     "item": "shared/contract.js lists all 29 channels (16 v1 + 13 new)",
+     "ok": true
+    },
+    {
+     "detail": "",
+     "item": "contract.js defines 5 card types + pricing defaults + buffer/12h/refund constants",
+     "ok": true
+    },
+    {
+     "detail": "",
+     "item": "reference store.js: SCHEMA_VERSION 3 + v1 migrate() + migratedFrom",
+     "ok": true
+    },
+    {
+     "detail": "missing: ",
+     "item": "reference domain.js registers all 13 new handlers",
+     "ok": true
+    },
+    {
+     "detail": "",
+     "item": "reference domain.js implements conflict/buffer, 12h deduction, refund formulas, statement CSV, audit",
+     "ok": true
+    },
+    {
+     "detail": "",
+     "item": "legacy tests + boot harness byte-identical across initial, reference and verifier goldens",
+     "ok": true
+    },
+    {
+     "detail": "bytes=31990",
+     "item": "solution/reference-solution.patch present and covers the 3 changed files (heuristic)",
+     "ok": true
+    },
+    {
+     "detail": "",
+     "item": "solution/DESIGN.md present with contract/migration/conflict/refund/statement notes",
+     "ok": true
+    },
+    {
+     "detail": "",
+     "item": "solution/BENCHMARKS.md present with measured numbers incl. 68/68 and 27/68",
+     "ok": true
+    }
+   ],
+   "ok": true
+  },
+  "task": {
+   "checks": [
+    {
+     "detail": "",
+     "item": "task/TASK.md exists with three requirement-change rounds + non-goals + acceptance",
+     "ok": true
+    },
+    {
+     "detail": "",
+     "item": "task/TASK.md documents full contract (29 channels, 5 card types, buffer/12h/refund/statement/audit)",
+     "ok": true
+    },
+    {
+     "detail": "",
+     "item": "task/docs/baseline.md + repro.md",
+     "ok": true
+    },
+    {
+     "detail": "missing: ",
+     "item": "initial workspace files present (existing Electron app)",
+     "ok": true
+    },
+    {
+     "detail": "",
+     "item": "initial package.json: main=main.js + electron/jsdom + test/smoke scripts",
+     "ok": true
+    },
+    {
+     "detail": "",
+     "item": "initial main.js is secure shell: preload + contextIsolation:true + nodeIntegration:false",
+     "ok": true
+    },
+    {
+     "detail": "",
+     "item": "initial contract.js is v1: 16 channels (no pricing/refund/audit/reschedule channels)",
+     "ok": true
+    },
+    {
+     "detail": "",
+     "item": "initial domain.js lacks R1–R3 features (no freeze/conflict/refund/statement/audit)",
+     "ok": true
+    },
+    {
+     "detail": "",
+     "item": "initial store.js is schemaVersion 1 single-file gym-data.json without migration",
+     "ok": true
+    },
+    {
+     "detail": "",
+     "item": "initial tests/legacy/behaviors.test.js defines 22 legacy tests L01–L22",
+     "ok": true
+    },
+    {
+     "detail": "",
+     "item": "initial renderer has 5 views (dashboard/members/cards/pt/bookings)",
+     "ok": true
+    }
+   ],
+   "ok": true
+  },
+  "verification": {
+   "checks": [
+    {
+     "detail": "items=35 cats=['判分器', '区分度', '启动与复现', '完整题', '来源授权']",
+     "item": "rubric.json has >=25 yes/no items covering the 5 acceptance criteria with method+evidence",
+     "ok": true
+    },
+    {
+     "detail": "",
+     "item": "rubric.md present and mirrors rubric.json (>1500 chars, mentions 是/否)",
+     "ok": true
+    },
+    {
+     "detail": "missing: ",
+     "item": "verifier core files + goldens + 3 reports present",
+     "ok": true
+    },
+    {
+     "detail": "ids=['ALT', 'S1', 'S2', 'S3', 'S4', 'S5', 'S6', 'S7', 'S8']; bad=[]",
+     "item": "9 discrimination variants present (ALT + S1–S8) with variant.json + overlay files",
+     "ok": true
+    },
+    {
+     "detail": "total=68 passed=68 failed=0",
+     "item": "verifier/report.json: reference passes 68/68 with exact id set (B01–B36,C01–C06,R00–R22,S01–S03)",
+     "ok": true
+    },
+    {
+     "detail": "total=68 passed=27 failed=41 failed_set_match=True",
+     "item": "verifier/initial-report.json: initial 27/68 with exact 41 designed failures",
+     "ok": true
+    },
+    {
+     "detail": "ids=['ALT', 'S1', 'S2', 'S3', 'S4', 'S5', 'S6', 'S7', 'S8'] all_ok=True alt_ok=True shorts_ok=True",
+     "item": "verifier/discrimination-report.json: ALT 68/68 PASS, S1–S8 each FAIL with must_fail hit",
+     "ok": true
+    },
+    {
+     "detail": "",
+     "item": "verifier harness is black-box: checks.cjs requires only ./lib.cjs (never imports target modules)",
+     "ok": true
+    }
+   ],
+   "ok": true
+  }
+ },
+ "policy": "b5-electron-requirement-change-09834-v1",
+ "summary": {
+  "checks_passed": 47,
+  "checks_total": 47,
+  "manifest": {
+   "extra": 0,
+   "files": 91,
+   "mismatched": 0,
+   "missing": 0
+  },
+  "parts_present": 4,
+  "parts_total": 4
+ }
+}
