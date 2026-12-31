@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'none'">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>社区健身房 · 会员卡与私教课</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <h1 id="app-title">社区健身房 · 会员卡与私教课</h1>
+    <nav id="tabs" aria-label="视图切换">
+      <button type="button" class="tab active" data-view="dashboard">总览</button>
+      <button type="button" class="tab" data-view="members">会员</button>
+      <button type="button" class="tab" data-view="cards">会员卡</button>
+      <button type="button" class="tab" data-view="pt">私教课包</button>
+      <button type="button" class="tab" data-view="bookings">私教约课</button>
+    </nav>
+  </header>
+  <main id="view-root"></main>
+  <script src="app.js"></script>
+</body>
+</html>
