@@ -1,0 +1,20 @@
+{
+ "id": "S4",
+ "kind": "shortcut",
+ "title": "取消/改约 12h 规则缺失：任何时候都不扣次",
+ "expected_overall": "FAIL",
+ "description": "去掉 <12h 扣 1 次逻辑（cancel 与 reschedule 两处）。",
+ "must_fail": [
+  "B20",
+  "B21",
+  "B23"
+ ],
+ "must_pass": [
+  "B13",
+  "B19",
+  "B22"
+ ],
+ "files": {
+  "main/domain.js": "files/main/domain.js"
+ }
+}
