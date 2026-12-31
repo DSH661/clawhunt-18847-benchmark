@@ -1,0 +1,8 @@
+date,kind,refId,desc,amountCents
+2026-02-01,card_purchase,CRD-0001,buy quarterly,79900
+2026-02-01,card_purchase,CRD-0002,buy monthly,29900
+2026-02-03,pt_purchase,PTK-0001,pt package 10,200000
+2026-02-05,card_renewal,CRD-0001,renew quarterly,79900
+2026-02-07,pt_consume,PTK-0001,pt session deducted,0
+2026-02-11,card_refund,CRD-0002,refund,-17940
+TOTAL,,,,371760

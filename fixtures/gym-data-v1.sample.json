@@ -1,0 +1,83 @@
+{
+ "schemaVersion": 1,
+ "seq": {
+  "member": 2,
+  "coach": 1,
+  "card": 1,
+  "pt": 1,
+  "booking": 1,
+  "visit": 1
+ },
+ "members": [
+  {
+   "id": "MEM-0001",
+   "name": "旧会员甲",
+   "phone": "13800000001",
+   "joinDate": "2026-01-01",
+   "note": "",
+   "createdAt": "2026-01-01T00:00:00.000Z"
+  },
+  {
+   "id": "MEM-0002",
+   "name": "旧会员乙",
+   "phone": "13800000002",
+   "joinDate": "2026-01-02",
+   "note": "老客",
+   "createdAt": "2026-01-02T00:00:00.000Z"
+  }
+ ],
+ "coaches": [
+  {
+   "id": "COA-0001",
+   "name": "旧教练",
+   "level": 2,
+   "createdAt": "2026-01-01T00:00:00.000Z"
+  }
+ ],
+ "cards": [
+  {
+   "id": "CRD-0001",
+   "memberId": "MEM-0001",
+   "type": "monthly",
+   "startDate": "2026-01-01",
+   "endDate": "2026-01-31",
+   "priceCents": 29900,
+   "status": "active",
+   "createdAt": "2026-01-01T00:00:00.000Z"
+  }
+ ],
+ "ptPackages": [
+  {
+   "id": "PTK-0001",
+   "memberId": "MEM-0001",
+   "sessions": 10,
+   "totalSessions": 10,
+   "usedSessions": 0,
+   "remainingSessions": 10,
+   "priceCents": 200000,
+   "createdAt": "2026-01-01T00:00:00.000Z"
+  }
+ ],
+ "bookings": [
+  {
+   "id": "BKG-0001",
+   "memberId": "MEM-0001",
+   "coachId": "COA-0001",
+   "room": "A",
+   "date": "2099-01-01",
+   "start": "10:00",
+   "end": "11:00",
+   "status": "booked",
+   "substitutions": [],
+   "createdAt": "2026-01-01T00:00:00.000Z"
+  }
+ ],
+ "visits": [
+  {
+   "id": "VIS-0001",
+   "memberId": "MEM-0001",
+   "at": "2026-01-05T09:00:00Z",
+   "createdAt": "2026-01-05T09:00:00Z"
+  }
+ ]
+}
