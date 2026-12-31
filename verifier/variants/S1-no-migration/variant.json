@@ -1,0 +1,20 @@
+{
+ "id": "S1",
+ "kind": "shortcut",
+ "title": "跳过 v1 旧数据迁移：旧月卡不补齐 type/benefits 等字段",
+ "expected_overall": "FAIL",
+ "description": "store.migrate 直接返回原数据，v1 数据不升级到 v3。",
+ "must_fail": [
+  "B10",
+  "B11",
+  "C06"
+ ],
+ "must_pass": [
+  "B01",
+  "B02",
+  "B17"
+ ],
+ "files": {
+  "main/store.js": "files/main/store.js"
+ }
+}
