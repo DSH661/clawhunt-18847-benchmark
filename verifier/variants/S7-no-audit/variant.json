@@ -1,0 +1,20 @@
+{
+ "id": "S7",
+ "kind": "shortcut",
+ "title": "无审计日志：audit() 不记录、audit:list 恒空",
+ "expected_overall": "FAIL",
+ "description": "去掉审计写入与审计查询。",
+ "must_fail": [
+  "B11",
+  "B35",
+  "B36"
+ ],
+ "must_pass": [
+  "B10",
+  "B27",
+  "B32"
+ ],
+ "files": {
+  "main/domain.js": "files/main/domain.js"
+ }
+}
