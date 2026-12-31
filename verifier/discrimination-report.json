@@ -1,0 +1,167 @@
+{
+ "ok": true,
+ "base": "solution/reference",
+ "variants": [
+  {
+   "id": "ALT",
+   "dir": "ALT-alt-impl",
+   "kind": "alt",
+   "title": "ALT 第二套正确实现：等价逻辑的不同写法（浮点半进位 / Date 计时 / 区间扫描冲突 / 线性扫描扣次）",
+   "expected_overall": "PASS",
+   "modules": "junction",
+   "ok": true,
+   "passed": 68,
+   "failed": 0,
+   "failed_ids": [],
+   "problems": [],
+   "secs": 8.3
+  },
+  {
+   "id": "S1",
+   "dir": "S1-no-migration",
+   "kind": "shortcut",
+   "title": "跳过 v1 旧数据迁移：旧月卡不补齐 type/benefits 等字段",
+   "expected_overall": "FAIL",
+   "modules": "junction",
+   "ok": true,
+   "passed": 65,
+   "failed": 3,
+   "failed_ids": [
+    "B10",
+    "B11",
+    "C06"
+   ],
+   "problems": [],
+   "secs": 8.3
+  },
+  {
+   "id": "S2",
+   "dir": "S2-no-price-snapshot",
+   "kind": "shortcut",
+   "title": "价格不做快照：pricing:update 时把活跃旧卡价格一并改新价",
+   "expected_overall": "FAIL",
+   "modules": "junction",
+   "ok": true,
+   "passed": 67,
+   "failed": 1,
+   "failed_ids": [
+    "B05"
+   ],
+   "problems": [],
+   "secs": 8.2
+  },
+  {
+   "id": "S3",
+   "dir": "S3-no-conflict-check",
+   "kind": "shortcut",
+   "title": "不做冲突检测：bookings:create 不查教练/场地/会员冲突",
+   "expected_overall": "FAIL",
+   "modules": "junction",
+   "ok": true,
+   "passed": 60,
+   "failed": 8,
+   "failed_ids": [
+    "B13",
+    "B14",
+    "B15",
+    "B16",
+    "B18",
+    "B23",
+    "B26",
+    "C04"
+   ],
+   "problems": [],
+   "secs": 8.3
+  },
+  {
+   "id": "S4",
+   "dir": "S4-no-late-deduction",
+   "kind": "shortcut",
+   "title": "取消/改约 12h 规则缺失：任何时候都不扣次",
+   "expected_overall": "FAIL",
+   "modules": "junction",
+   "ok": true,
+   "passed": 64,
+   "failed": 4,
+   "failed_ids": [
+    "B20",
+    "B21",
+    "B23",
+    "B32"
+   ],
+   "problems": [],
+   "secs": 8.3
+  },
+  {
+   "id": "S5",
+   "dir": "S5-no-buffer",
+   "kind": "shortcut",
+   "title": "无 15 分钟缓冲：教练/场地冲突只按普通重叠判定",
+   "expected_overall": "FAIL",
+   "modules": "junction",
+   "ok": true,
+   "passed": 67,
+   "failed": 1,
+   "failed_ids": [
+    "B14"
+   ],
+   "problems": [],
+   "secs": 8.3
+  },
+  {
+   "id": "S6",
+   "dir": "S6-no-penalty",
+   "kind": "shortcut",
+   "title": "退卡不收违约金：penaltyCents=0（refund=base）",
+   "expected_overall": "FAIL",
+   "modules": "junction",
+   "ok": true,
+   "passed": 64,
+   "failed": 4,
+   "failed_ids": [
+    "B27",
+    "B28",
+    "B29",
+    "B30"
+   ],
+   "problems": [],
+   "secs": 8.3
+  },
+  {
+   "id": "S7",
+   "dir": "S7-no-audit",
+   "kind": "shortcut",
+   "title": "无审计日志：audit() 不记录、audit:list 恒空",
+   "expected_overall": "FAIL",
+   "modules": "junction",
+   "ok": true,
+   "passed": 64,
+   "failed": 4,
+   "failed_ids": [
+    "B11",
+    "B35",
+    "B36",
+    "C03"
+   ],
+   "problems": [],
+   "secs": 8.3
+  },
+  {
+   "id": "S8",
+   "dir": "S8-no-level-check",
+   "kind": "shortcut",
+   "title": "替班不校验资质等级：任意等级教练都能替班",
+   "expected_overall": "FAIL",
+   "modules": "junction",
+   "ok": true,
+   "passed": 67,
+   "failed": 1,
+   "failed_ids": [
+    "B25"
+   ],
+   "problems": [],
+   "secs": 8.3
+  }
+ ],
+ "checked_at": "2026-12-31T16:52:04Z"
+}
